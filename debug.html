@@ -1,0 +1,37 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>debug</title>
+<style>body{background:#111;color:#eee;font-family:monospace;margin:0}#log{padding:10px;font-size:13px;white-space:pre-wrap}canvas{display:block}</style></head>
+<body><div id="log">starting</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const log = m => { document.getElementById('log').textContent += '\n' + m; };
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, 520); document.body.appendChild(renderer.domElement);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x222226);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+const camera = new THREE.PerspectiveCamera(40, innerWidth/520, .1, 100);
+camera.position.set(0, 1.0, 6.5); camera.lookAt(0, .3, 0);
+scene.add(new THREE.AmbientLight(0xffffff, .8));
+const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(2,4,4); scene.add(dl);
+const loader = new GLTFLoader();
+function place(gltf, x, label){
+  const m = gltf.scene; m.position.x = x; scene.add(m);
+  let meshes = 0;
+  m.traverse(o=>{ if (o.isMesh){ meshes++; o.frustumCulled = false; } });
+  m.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(m);
+  const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  log(label + ': meshes=' + meshes + ' center=(' + c.x.toFixed(2) + ',' + c.y.toFixed(2) + ',' + c.z.toFixed(2) + ') size=(' + s.x.toFixed(2) + ',' + s.y.toFixed(2) + ',' + s.z.toFixed(2) + ')');
+  const help = new THREE.Box3Helper(box, 0xff3333); scene.add(help);
+}
+try {
+  const a = await loader.loadAsync('koda-A-rigged-v1.glb'); place(a, -1.3, 'RIGGED');
+  const b = await loader.loadAsync('koda-unrigged.glb'); place(b, 1.3, 'UNRIGGED');
+  document.title = 'DEBUG DONE';
+  log('both loaded');
+} catch(e){ log('ERROR: ' + e.message); document.title = 'DEBUG ERROR'; }
+renderer.setAnimationLoop(()=>renderer.render(scene, camera));
+</script></body></html>
