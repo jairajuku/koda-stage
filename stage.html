@@ -93,6 +93,7 @@ const TGT_FULL = new THREE.Vector3(0, .95, 0), TGT_FACE = new THREE.Vector3(0, 1
 camera.position.copy(CAM_FULL);
 const controls = new OrbitControls(camera, canvas);
 controls.target.copy(TGT_FULL); controls.enableDamping = true; controls.maxDistance = 8; controls.minDistance = .5;
+controls.zoomSpeed = 2.6; controls.zoomToCursor = true;
 
 const key = new THREE.SpotLight(0xffffff, 60, 30, .5, .55, 1.6); key.position.set(1.6, 4.4, 2.6); scene.add(key);
 const rim = new THREE.DirectionalLight(0x88aaff, 1.4); rim.position.set(-2.5, 2, -2.5); scene.add(rim);
