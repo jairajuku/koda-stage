@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>GLB load test</title></head>
+<body style="background:#111;color:#eee;font-family:monospace;padding:16px">
+<div id="log">starting…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+const log = m => { document.getElementById('log').innerHTML += '<br>' + m; };
+try {
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  log('loader imported ok');
+  const loader = new GLTFLoader();
+  loader.load('https://jairajuku.github.io/koda-stage/koda-A-rigged-v1.glb',
+    g => { let meshes=0, morphs=[]; g.scene.traverse(o=>{ if(o.isMesh){meshes++; if(o.morphTargetDictionary) morphs.push(...Object.keys(o.morphTargetDictionary));} });
+      log('LOAD OK — meshes: '+meshes); log('morphs: '+morphs.join(', ')); document.title='LOAD OK'; },
+    p => { if (p.total) log('progress ' + Math.round(100*p.loaded/p.total) + '%'); },
+    e => { log('LOAD ERROR: ' + (e && e.message ? e.message : e)); document.title='LOAD ERROR'; });
+} catch (err) { log('IMPORT ERROR: ' + err.message); document.title='IMPORT ERROR'; }
+</script></body></html>
