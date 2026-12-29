@@ -1,0 +1,46 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>test2</title>
+<style>body{background:#111;color:#eee;font-family:monospace;margin:0}#log{padding:10px;font-size:14px;white-space:pre-wrap}canvas{display:block}</style></head>
+<body><div id="log">starting</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const logEl = document.getElementById('log');
+const lines = {load:'loading…', calls:'-', tris:'-', px:'-', box:'-'};
+function draw(){ logEl.textContent = 'load: '+lines.load+'\ndraw calls: '+lines.calls+'\ntriangles: '+lines.tris+'\ncenter pixel: '+lines.px+'\nmodel box: '+lines.box; }
+draw();
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, 540); document.body.appendChild(renderer.domElement);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x050505);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+const camera = new THREE.PerspectiveCamera(38, innerWidth/540, .1, 100);
+camera.position.set(0, 1.1, 5.2); camera.lookAt(0, .95, 0);
+const key = new THREE.SpotLight(0xffffff, 60, 30, .5, .55, 1.6); key.position.set(1.6, 4.4, 2.6); scene.add(key);
+scene.add(new THREE.AmbientLight(0xffffff, .55));
+const fill = new THREE.DirectionalLight(0xffffff, 1.2); fill.position.set(-1.5, 2.5, 3.5); scene.add(fill);
+const pool = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), new THREE.MeshStandardMaterial({color:0x14161a, roughness:.9}));
+pool.rotation.x = -Math.PI/2; scene.add(pool);
+let model = null;
+new GLTFLoader().load('koda-A-rigged-v1.glb', g => {
+  model = g.scene; model.position.y += 0.951; scene.add(model);
+  model.traverse(o=>{ if (o.isMesh) o.frustumCulled = false; });
+  lines.load = 'LOADED'; document.title = 'TEST2 LOADED'; draw();
+}, undefined, e => { lines.load = 'ERROR ' + (e && e.message || e); draw(); });
+renderer.setAnimationLoop(()=>renderer.render(scene, camera));
+setInterval(()=>{
+  try { lines.calls = renderer.info.render.calls; } catch(e){ lines.calls = 'ERR '+e.message; }
+  try { lines.tris = renderer.info.render.triangles; } catch(e){ lines.tris = 'ERR'; }
+  try {
+    renderer.render(scene, camera);
+    const gl = renderer.getContext(); const px = new Uint8Array(4);
+    gl.readPixels(Math.floor(gl.drawingBufferWidth/2), Math.floor(gl.drawingBufferHeight/2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    lines.px = 'rgba(' + px[0] + ',' + px[1] + ',' + px[2] + ',' + px[3] + ')';
+  } catch(e){ lines.px = 'ERR '+e.message; }
+  try {
+    if (model){ const b = new THREE.Box3().setFromObject(model); const c = b.getCenter(new THREE.Vector3()); lines.box = 'center (' + c.x.toFixed(2) + ',' + c.y.toFixed(2) + ',' + c.z.toFixed(2) + ')'; }
+  } catch(e){ lines.box = 'ERR '+e.message; }
+  draw();
+}, 1000);
+</script></body></html>
