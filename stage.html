@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Koda Stage</title>
+<style>
+  html,body{margin:0;height:100%;background:#050505;color:#eee;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;overflow:hidden}
+  #stage{position:fixed;inset:0;display:block}
+  #loader{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#050505;z-index:10;text-align:center;padding:20px}
+  #loader h1{letter-spacing:.45em;font-weight:300;font-size:34px;margin:0 0 6px}
+  #loader p{color:#9a9a9a;margin:4px 0 14px}
+  #bar-track{width:min(420px,80vw);height:8px;background:#222;border-radius:4px;overflow:hidden}
+  #bar{height:100%;width:0%;background:#37d67a;transition:width .2s}
+  #pct{margin-top:8px;color:#bbb;font-size:14px}
+  #err{display:none;max-width:520px}
+  #err .msg{color:#f2f2f2;font-size:17px;line-height:1.45}
+  #err .detail{color:#888;font-size:12px;margin-top:10px;word-break:break-word}
+  button{background:#1d1d1f;color:#eee;border:1px solid #3a3a3c;border-radius:10px;padding:11px 16px;font-size:15px;cursor:pointer}
+  button:active{transform:scale(.97)}
+  button.on{background:#37d67a;color:#04160a;border-color:#37d67a;font-weight:600}
+  #retry{background:#37d67a;color:#04160a;border-color:#37d67a;font-weight:600;margin-top:16px}
+  #ui{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.82) 30%)}
+  #nameplate{text-align:center;letter-spacing:.4em;color:#ddd;font-size:15px;margin-bottom:2px}
+  #status{text-align:center;color:#8f8f8f;font-size:13px;margin-bottom:8px;min-height:16px}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+  #sayrow{display:flex;gap:8px;max-width:640px;margin:0 auto}
+  #say{flex:1;background:#161617;border:1px solid #3a3a3c;color:#eee;border-radius:10px;padding:11px 12px;font-size:16px}
+  #speak{background:#37d67a;color:#04160a;border-color:#37d67a;font-weight:600}
+  #speak:disabled{opacity:.45}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="loader">
+  <h1>K O D A</h1>
+  <p id="loadmsg">Bringing him to the stage…</p>
+  <div id="bar-track"><div id="bar"></div></div>
+  <div id="pct">0%</div>
+  <div id="err"><div class="msg">Koda couldn't reach the stage — the model didn't load.</div><div class="detail" id="errdetail"></div><br><button id="retry">Retry</button></div>
+</div>
+<div id="ui">
+  <div id="nameplate">K O D A</div>
+  <div id="status">Loading</div>
+  <div id="sayrow"><input id="say" type="text" placeholder="Type a line for Koda…" autocomplete="off"><button id="speak" disabled>Speak</button></div>
+  <div class="row">
+    <button data-state="Idle" class="st on">Idle</button>
+    <button data-state="Thinking" class="st">Thinking</button>
+    <button data-state="Working" class="st">Working</button>
+    <button data-state="Done" class="st">Done</button>
+    <button id="smile">Smile</button>
+    <button id="face">Face close-up</button>
+  </div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const MODEL_URL = 'https://jairajuku.github.io/koda-stage/koda-A-rigged-v1.glb';
+const $ = id => document.getElementById(id);
+const statusEl = $('status'), barEl = $('bar'), pctEl = $('pct');
+
+const canvas = $('stage');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050505);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+const camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
+const CAM_FULL = new THREE.Vector3(0, 1.05, 4.6), CAM_FACE = new THREE.Vector3(0, 1.52, 1.15);
+const TGT_FULL = new THREE.Vector3(0, .95, 0), TGT_FACE = new THREE.Vector3(0, 1.47, 0);
+camera.position.copy(CAM_FULL);
+const controls = new OrbitControls(camera, canvas);
+controls.target.copy(TGT_FULL); controls.enableDamping = true; controls.maxDistance = 8; controls.minDistance = .5;
+
+const key = new THREE.SpotLight(0xffffff, 60, 30, .5, .55, 1.6); key.position.set(1.6, 4.4, 2.6); scene.add(key);
+const rim = new THREE.DirectionalLight(0x88aaff, 1.4); rim.position.set(-2.5, 2, -2.5); scene.add(rim);
+scene.add(new THREE.AmbientLight(0xffffff, .25));
+const pool = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), new THREE.MeshStandardMaterial({color:0x14161a, roughness:.9}));
+pool.rotation.x = -Math.PI/2; scene.add(pool);
+
+function resize(){ const w=innerWidth, h=innerHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+let model=null, mesh=null, bones={}, morph={};
+let state='Idle', smileOn=false, faceCam=false, camGoal=null, tgtGoal=null;
+const clock = new THREE.Clock();
+
+function setStatus(s){ statusEl.textContent = s; }
+function setMorph(name, v){ const i = morph[name]; if (i !== undefined && mesh) mesh.morphTargetInfluences[i] = v; }
+
+// ---- blink ----
+let nextBlink = 2 + Math.random()*3, blinkT = -1, doubleBlink = false;
+function updateBlink(dt, t){
+  if (blinkT < 0 && t > nextBlink) { blinkT = 0; doubleBlink = Math.random() < .18; }
+  if (blinkT >= 0){
+    blinkT += dt;
+    const ph = blinkT / .16;
+    let v = ph < .5 ? ph*2 : Math.max(0, 2 - ph*2);
+    if (ph >= 1){ if (doubleBlink){ doubleBlink=false; blinkT = -.12; v = 0; } else { blinkT = -1; v = 0; nextBlink = t + 2.4 + Math.random()*3.1; } }
+    setMorph('eyeBlinkLeft', v); setMorph('eyeBlinkRight', v);
+  }
+}
+
+// ---- speech / visemes ----
+const VISEME = {a:'viseme_aa', e:'viseme_E', i:'viseme_I', o:'viseme_O', u:'viseme_U', p:'viseme_PP', b:'viseme_PP', m:'viseme_PP'};
+let speakUntil = 0, visemeTimer = null;
+function stopVisemes(){ if (visemeTimer){ clearInterval(visemeTimer); visemeTimer=null; } for (const k in VISEME) {} ['viseme_aa','viseme_O','viseme_U','viseme_E','viseme_I','viseme_PP'].forEach(n=>setMorph(n,0)); }
+function runVisemes(text){
+  stopVisemes();
+  const shapes = [];
+  for (const ch of text.toLowerCase()){ const v = VISEME[ch]; if (v) shapes.push(v); else if (ch===' ') shapes.push(null); }
+  if (!shapes.length) shapes.push('viseme_aa');
+  let i = 0;
+  visemeTimer = setInterval(()=>{
+    ['viseme_aa','viseme_O','viseme_U','viseme_E','viseme_I','viseme_PP'].forEach(n=>setMorph(n,0));
+    const s = shapes[i % shapes.length]; if (s) setMorph(s, .9);
+    i++;
+    if (performance.now() > speakUntil) stopVisemes();
+  }, 95);
+}
+function speak(){
+  const text = $('say').value.trim(); if (!text || !model) return;
+  const words = text.split(/\s+/).length;
+  speakUntil = performance.now() + Math.max(900, words * 430);
+  runVisemes(text);
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    const vs = speechSynthesis.getVoices().filter(v=>v.lang && v.lang.startsWith('en'));
+    u.voice = vs.find(v=>/male|david|daniel|guy/i.test(v.name)) || vs[0] || null;
+    u.pitch = .85; u.rate = 1;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch(e) {}
+}
+$('speak').addEventListener('click', speak);
+$('say').addEventListener('keydown', e=>{ if (e.key==='Enter') speak(); });
+
+// ---- states ----
+document.querySelectorAll('.st').forEach(b=>b.addEventListener('click', ()=>{
+  document.querySelectorAll('.st').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+  state = b.dataset.state; setStatus(state);
+  if (state==='Done'){ smileOn = true; $('smile').classList.add('on'); setTimeout(()=>{ if(state==='Done'){ smileOn=false; $('smile').classList.remove('on'); } }, 1600); }
+}));
+$('smile').addEventListener('click', ()=>{ smileOn=!smileOn; $('smile').classList.toggle('on', smileOn); });
+$('face').addEventListener('click', ()=>{ faceCam=!faceCam; $('face').classList.toggle('on', faceCam); camGoal = faceCam?CAM_FACE:CAM_FULL; tgtGoal = faceCam?TGT_FACE:TGT_FULL; });
+
+// ---- load ----
+let lastProgress = performance.now();
+function loadModel(){
+  $('err').style.display='none'; $('bar-track').style.display='block'; pctEl.style.display='block';
+  $('loadmsg').textContent='Bringing him to the stage…'; setStatus('Loading'); lastProgress = performance.now();
+  new GLTFLoader().load(MODEL_URL,
+    g => {
+      model = g.scene; scene.add(model);
+      model.traverse(o=>{
+        if (o.isMesh){ mesh = o; if (o.morphTargetDictionary) morph = o.morphTargetDictionary; }
+        if (o.isBone) bones[o.name] = o;
+      });
+      $('loader').style.display='none'; $('speak').disabled=false; setStatus('Idle');
+      document.title = 'Koda Stage — loaded';
+    },
+    p => { lastProgress = performance.now(); if (p.total){ const pc = Math.min(100, Math.round(100*p.loaded/p.total)); barEl.style.width = pc+'%'; pctEl.textContent = pc+'% · '+(p.loaded/1048576).toFixed(1)+' MB'; } },
+    e => showError(e && e.message ? e.message : String(e)));
+  const watchdog = setInterval(()=>{ if (!model && performance.now()-lastProgress > 90000){ clearInterval(watchdog); showError('No download progress for 90 seconds.'); } if (model) clearInterval(watchdog); }, 5000);
+}
+function showError(msg){
+  $('loadmsg').textContent=''; $('bar-track').style.display='none'; pctEl.style.display='none';
+  $('errdetail').textContent = msg || ''; $('err').style.display='block'; setStatus('Offline');
+}
+$('retry').addEventListener('click', loadModel);
+loadModel();
+
+// ---- animate ----
+let smileV = 0;
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
+  if (model){
+    updateBlink(dt, t);
+    smileV += ((smileOn?1:0) - smileV) * Math.min(1, dt*7); setMorph('mouthSmile', smileV);
+    const head = bones['Head'], neck = bones['Neck'], spine = bones['Spine'];
+    if (spine) spine.rotation.x = Math.sin(t*1.1)*.012;
+    if (head && neck){
+      let hx=0, hy=0, hz=0;
+      if (state==='Thinking'){ hx=-.16; hy=-.3; hz=.06; }
+      else if (state==='Working'){ hx=.07; hy=Math.sin(t*.5)*.05; }
+      else if (state==='Done'){ hx=-.05; hy=0; }
+      else { hy = Math.sin(t*.35)*.09; hx = Math.sin(t*.5)*.03; }
+      const talking = performance.now() < speakUntil;
+      if (talking) hx += Math.sin(t*9)*.02;
+      head.rotation.x += (hx - head.rotation.x)*Math.min(1,dt*4);
+      head.rotation.y += (hy - head.rotation.y)*Math.min(1,dt*4);
+      head.rotation.z += (hz - head.rotation.z)*Math.min(1,dt*4);
+      neck.rotation.y = head.rotation.y*.4;
+    }
+    if (camGoal){ camera.position.lerp(camGoal, Math.min(1, dt*3)); controls.target.lerp(tgtGoal, Math.min(1, dt*3)); if (camera.position.distanceTo(camGoal) < .01) camGoal = null; }
+  }
+  controls.update(); renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
