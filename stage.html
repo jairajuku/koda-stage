@@ -6,7 +6,7 @@
 <title>Koda Stage</title>
 <style>
   html,body{margin:0;height:100%;background:#050505;color:#eee;font-family:-apple-system,'Segoe UI',Roboto,sans-serif;overflow:hidden}
-  #stage{position:fixed;inset:0;display:block}
+  #stage{position:absolute;top:0;left:0;display:block}
   #loader{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#050505;z-index:10;text-align:center;padding:20px}
   #loader h1{letter-spacing:.45em;font-weight:300;font-size:34px;margin:0 0 6px}
   #loader p{color:#9a9a9a;margin:4px 0 14px}
@@ -85,7 +85,7 @@ const fill = new THREE.DirectionalLight(0xffffff, 1.2); fill.position.set(-1.5, 
 const pool = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), new THREE.MeshStandardMaterial({color:0x14161a, roughness:.9}));
 pool.rotation.x = -Math.PI/2; scene.add(pool);
 
-function resize(){ const w=innerWidth, h=innerHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+function resize(){ const w=innerWidth, h=innerHeight; renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 let model=null, mesh=null, bones={}, morph={};
