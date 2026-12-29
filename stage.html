@@ -65,6 +65,12 @@
       <button data-item="labret" class="pi">Labret</button>
       <button id="copypos">Copy positions</button>
     </div>
+    <div class="row">
+      <span style="align-self:center;color:#bbb;font-size:14px">Size</span>
+      <button id="sizeminus">−</button>
+      <span id="sizeval" style="align-self:center;min-width:52px;text-align:center">100%</span>
+      <button id="sizeplus">+</button>
+    </div>
     <textarea id="placeout" readonly placeholder="Positions will appear here"></textarea>
   </div>
 </div>
@@ -211,7 +217,38 @@ function selectItem(k){
   placeSel = k;
   document.querySelectorAll('.pi').forEach(b=>b.classList.toggle('sel', b.dataset.item===k));
   if (k) setStatus('Placing: ' + ITEM_LABEL[k]);
+  updateSizeLabel();
 }
+function updateSizeLabel(){
+  const s = placeSel && placements[placeSel] ? placements[placeSel].size : 1;
+  $('sizeval').textContent = Math.round(s*100) + '%';
+}
+function makeMarker(k, worldPoint, worldNormal){
+  if (markers[k]) scene.remove(markers[k]);
+  const silver = new THREE.MeshStandardMaterial({color:0xf2f2f2, metalness:1, roughness:.25, emissive:0x444444});
+  const g = new THREE.Group();
+  if (k === 'labret'){
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(.0028, 20, 14), silver));
+  } else {
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(.003, .00085, 10, 28), silver));
+    const axis = new THREE.Vector3().crossVectors(worldNormal, new THREE.Vector3(0,1,0));
+    if (axis.lengthSq() < .002) axis.set(1,0,0);
+    axis.normalize();
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), axis);
+  }
+  g.position.copy(worldPoint).addScaledVector(worldNormal, .001);
+  g.scale.setScalar(placements[k] ? placements[k].size : 1);
+  scene.add(g); markers[k] = g;
+}
+function stepSize(d){
+  if (!placeSel || !placements[placeSel]) return;
+  const p = placements[placeSel];
+  p.size = Math.min(2.5, Math.max(.4, Math.round((p.size + d)*10)/10));
+  if (markers[placeSel]) markers[placeSel].scale.setScalar(p.size);
+  updatePlaceOut(); updateSizeLabel();
+}
+$('sizeplus').addEventListener('click', ()=>stepSize(.1));
+$('sizeminus').addEventListener('click', ()=>stepSize(-.1));
 document.querySelectorAll('.pi').forEach(b=>b.addEventListener('click', ()=>selectItem(b.dataset.item)));
 $('place').addEventListener('click', ()=>{
   placeMode = !placeMode;
@@ -238,16 +275,15 @@ canvas.addEventListener('pointerup', e=>{
   const h = hits[0];
   const lp = h.object.worldToLocal(h.point.clone());
   const wn = h.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();
+  const prevSize = placements[placeSel] ? placements[placeSel].size : 1;
   placements[placeSel] = {
     mesh: h.object.name || 'Mesh_0',
     point: [+lp.x.toFixed(4), +lp.y.toFixed(4), +lp.z.toFixed(4)],
-    normal: [+wn.x.toFixed(3), +wn.y.toFixed(3), +wn.z.toFixed(3)]
+    normal: [+wn.x.toFixed(3), +wn.y.toFixed(3), +wn.z.toFixed(3)],
+    size: prevSize
   };
-  if (markers[placeSel]) markers[placeSel].parent.remove(markers[placeSel]);
-  const mk = new THREE.Mesh(new THREE.SphereGeometry(.0075, 20, 14),
-    new THREE.MeshStandardMaterial({color:0xf2f2f2, metalness:1, roughness:.25, emissive:0x444444}));
-  mk.position.copy(lp); h.object.add(mk); markers[placeSel] = mk;
-  updatePlaceOut();
+  makeMarker(placeSel, h.point, wn);
+  updatePlaceOut(); updateSizeLabel();
   const next = ['ring1','ring2','labret'].find(k=>!placements[k]);
   if (next) selectItem(next); else setStatus('All placed — tap Copy positions');
 });
