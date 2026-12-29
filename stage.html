@@ -81,6 +81,16 @@
       <span id="sizeval" style="align-self:center;min-width:52px;text-align:center">100%</span>
       <button id="sizeplus">+</button>
     </div>
+    <div class="row">
+      <span style="align-self:center;color:#bbb;font-size:14px">Tilt</span>
+      <button id="tiltminus">−</button>
+      <span id="tiltval" style="align-self:center;min-width:52px;text-align:center">0°</span>
+      <button id="tiltplus">+</button>
+      <span style="align-self:center;color:#bbb;font-size:14px">Turn</span>
+      <button id="turnminus">−</button>
+      <span id="turnval" style="align-self:center;min-width:52px;text-align:center">0°</span>
+      <button id="turnplus">+</button>
+    </div>
     <textarea id="placeout" readonly placeholder="Positions will appear here"></textarea>
   </div>
 </div>
@@ -241,10 +251,37 @@ function selectItem(k){
   if (k) setStatus('Placing: ' + ITEM_LABEL[k]);
   updateSizeLabel();
 }
+const pendingRot = {};
 function updateSizeLabel(){
   const s = placeSel && placements[placeSel] ? placements[placeSel].size : 1;
   $('sizeval').textContent = Math.round(s*100) + '%';
+  const r = placeSel ? (placements[placeSel] ? placements[placeSel].rot : (pendingRot[placeSel] || [0,0])) : [0,0];
+  $('tiltval').textContent = r[0] + '°';
+  $('turnval').textContent = r[1] + '°';
 }
+function applyRotTo(k){
+  const g = markers[k]; if (!g || !g.userData.baseQ) return;
+  const r = placements[k] ? placements[k].rot : [0,0];
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+    THREE.MathUtils.degToRad(r[0]), THREE.MathUtils.degToRad(r[1]), 0, 'YXZ'));
+  g.quaternion.copy(g.userData.baseQ).multiply(q);
+}
+function stepRot(axis, d){
+  if (!placeSel) return;
+  if (placements[placeSel]){
+    placements[placeSel].rot[axis] = Math.max(-60, Math.min(60, placements[placeSel].rot[axis] + d));
+    applyRotTo(placeSel); updatePlaceOut();
+  } else {
+    const r = pendingRot[placeSel] || [0,0];
+    r[axis] = Math.max(-60, Math.min(60, r[axis] + d));
+    pendingRot[placeSel] = r;
+  }
+  updateSizeLabel();
+}
+$('tiltplus').addEventListener('click', ()=>stepRot(0, 5));
+$('tiltminus').addEventListener('click', ()=>stepRot(0, -5));
+$('turnplus').addEventListener('click', ()=>stepRot(1, 5));
+$('turnminus').addEventListener('click', ()=>stepRot(1, -5));
 function makeMarker(k, worldPoint, worldNormal){
   if (markers[k]) scene.remove(markers[k]);
   const silver = new THREE.MeshStandardMaterial({color:0xf2f2f2, metalness:1, roughness:.25, emissive:0x444444});
@@ -272,6 +309,8 @@ function makeMarker(k, worldPoint, worldNormal){
   g.position.copy(worldPoint).addScaledVector(worldNormal, .001);
   g.scale.setScalar(placements[k] ? placements[k].size : 1);
   scene.add(g); markers[k] = g;
+  g.userData.baseQ = g.quaternion.clone();
+  applyRotTo(k);
 }
 function stepSize(d){
   if (!placeSel || !placements[placeSel]) return;
@@ -309,11 +348,13 @@ canvas.addEventListener('pointerup', e=>{
   const lp = h.object.worldToLocal(h.point.clone());
   const wn = h.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();
   const prevSize = placements[placeSel] ? placements[placeSel].size : 1;
+  const prevRot = placements[placeSel] ? placements[placeSel].rot : (pendingRot[placeSel] || [0,0]);
   placements[placeSel] = {
     mesh: h.object.name || 'Mesh_0',
     point: [+lp.x.toFixed(4), +lp.y.toFixed(4), +lp.z.toFixed(4)],
     normal: [+wn.x.toFixed(3), +wn.y.toFixed(3), +wn.z.toFixed(3)],
-    size: prevSize
+    size: prevSize,
+    rot: prevRot
   };
   makeMarker(placeSel, h.point, wn);
   updatePlaceOut(); updateSizeLabel();
