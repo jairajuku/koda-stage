@@ -28,6 +28,11 @@
   #say{flex:1;background:#161617;border:1px solid #3a3a3c;color:#eee;border-radius:10px;padding:11px 12px;font-size:16px}
   #speak{background:#37d67a;color:#04160a;border-color:#37d67a;font-weight:600}
   #speak:disabled{opacity:.45}
+  #placepanel{display:none;max-width:640px;margin:8px auto 0;background:rgba(20,20,22,.92);border:1px solid #3a3a3c;border-radius:12px;padding:10px}
+  #placepanel .hint{color:#bbb;font-size:13px;text-align:center;margin-bottom:8px}
+  #placeout{width:100%;box-sizing:border-box;background:#0c0c0d;color:#9fe8b4;border:1px solid #2c2c2e;border-radius:8px;font:11px monospace;padding:8px;min-height:54px;margin-top:8px}
+  button.sel{background:#ffb340;color:#1a1000;border-color:#ffb340;font-weight:600}
+  button.done{border-color:#37d67a;color:#37d67a}
 </style>
 </head>
 <body>
@@ -50,6 +55,17 @@
     <button data-state="Done" class="st">Done</button>
     <button id="smile">Smile</button>
     <button id="face">Face close-up</button>
+    <button id="place">Place</button>
+  </div>
+  <div id="placepanel">
+    <div class="hint">Pick a piece, then tap him where it goes. Drag to spin him; pinch or scroll to zoom.</div>
+    <div class="row" style="margin-top:0">
+      <button data-item="ring1" class="pi">Ring 1</button>
+      <button data-item="ring2" class="pi">Ring 2</button>
+      <button data-item="labret" class="pi">Labret</button>
+      <button id="copypos">Copy positions</button>
+    </div>
+    <textarea id="placeout" readonly placeholder="Positions will appear here"></textarea>
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -177,6 +193,64 @@ $('retry').addEventListener('click', loadModel);
 loadModel();
 
 
+// ---- place mode: Jaime taps where pieces go; positions come back as JSON ----
+const ITEM_LABEL = {ring1:'Ring 1', ring2:'Ring 2', labret:'Labret'};
+let placeMode = false, placeSel = null;
+const placements = {}, markers = {};
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function updatePlaceOut(){
+  $('placeout').value = Object.keys(placements).length ? JSON.stringify(placements, null, 1) : '';
+  document.querySelectorAll('.pi').forEach(b=>{
+    const k = b.dataset.item;
+    b.classList.toggle('done', !!placements[k]);
+    b.textContent = ITEM_LABEL[k] + (placements[k] ? ' ✓' : '');
+  });
+}
+function selectItem(k){
+  placeSel = k;
+  document.querySelectorAll('.pi').forEach(b=>b.classList.toggle('sel', b.dataset.item===k));
+  if (k) setStatus('Placing: ' + ITEM_LABEL[k]);
+}
+document.querySelectorAll('.pi').forEach(b=>b.addEventListener('click', ()=>selectItem(b.dataset.item)));
+$('place').addEventListener('click', ()=>{
+  placeMode = !placeMode;
+  $('place').classList.toggle('on', placeMode);
+  $('placepanel').style.display = placeMode ? 'block' : 'none';
+  if (placeMode && !placeSel) selectItem('ring1');
+  if (!placeMode) setStatus(state);
+});
+$('copypos').addEventListener('click', async ()=>{
+  const v = $('placeout').value; if (!v) return;
+  try { await navigator.clipboard.writeText(v); } catch(e){ $('placeout').select(); document.execCommand('copy'); }
+  $('copypos').textContent = 'Copied ✓';
+  setTimeout(()=>$('copypos').textContent = 'Copy positions', 1500);
+});
+let downPos = null, downT = 0;
+canvas.addEventListener('pointerdown', e=>{ downPos = [e.clientX, e.clientY]; downT = performance.now(); });
+canvas.addEventListener('pointerup', e=>{
+  if (!placeMode || !placeSel || !model || !downPos) return;
+  if (Math.hypot(e.clientX-downPos[0], e.clientY-downPos[1]) > 6 || performance.now()-downT > 500) return;
+  ndc.set((e.clientX/innerWidth)*2 - 1, -(e.clientY/innerHeight)*2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObject(model, true).filter(h=>h.face);
+  if (!hits.length) return;
+  const h = hits[0];
+  const lp = h.object.worldToLocal(h.point.clone());
+  const wn = h.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();
+  placements[placeSel] = {
+    mesh: h.object.name || 'Mesh_0',
+    point: [+lp.x.toFixed(4), +lp.y.toFixed(4), +lp.z.toFixed(4)],
+    normal: [+wn.x.toFixed(3), +wn.y.toFixed(3), +wn.z.toFixed(3)]
+  };
+  if (markers[placeSel]) markers[placeSel].parent.remove(markers[placeSel]);
+  const mk = new THREE.Mesh(new THREE.SphereGeometry(.0075, 20, 14),
+    new THREE.MeshStandardMaterial({color:0xf2f2f2, metalness:1, roughness:.25, emissive:0x444444}));
+  mk.position.copy(lp); h.object.add(mk); markers[placeSel] = mk;
+  updatePlaceOut();
+  const next = ['ring1','ring2','labret'].find(k=>!placements[k]);
+  if (next) selectItem(next); else setStatus('All placed — tap Copy positions');
+});
+
 // ---- diagnostics (?debug=1) ----
 const DEBUG = new URLSearchParams(location.search).has('debug');
 let diagEl = null;
@@ -200,8 +274,8 @@ function animate(){
     updateBlink(dt, t);
     smileV += ((smileOn?1:0) - smileV) * Math.min(1, dt*7); setMorph('mouthSmile', smileV);
     const head = bones['Head'], neck = bones['Neck'], spine = bones['Spine'];
-    if (spine) spine.rotation.x = Math.sin(t*1.1)*.012;
-    if (head && neck){
+    if (spine && !placeMode) spine.rotation.x = Math.sin(t*1.1)*.012;
+    if (head && neck && !placeMode){
       let hx=0, hy=0, hz=0;
       if (state==='Thinking'){ hx=-.16; hy=-.3; hz=.06; }
       else if (state==='Working'){ hx=.07; hy=Math.sin(t*.5)*.05; }
