@@ -72,15 +72,16 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x050505);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
 const camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
-const CAM_FULL = new THREE.Vector3(0, 1.05, 4.6), CAM_FACE = new THREE.Vector3(0, 1.52, 1.15);
-const TGT_FULL = new THREE.Vector3(0, .95, 0), TGT_FACE = new THREE.Vector3(0, 1.47, 0);
+const CAM_FULL = new THREE.Vector3(0, 1.1, 5.2), CAM_FACE = new THREE.Vector3(0, 1.68, 1.25);
+const TGT_FULL = new THREE.Vector3(0, .95, 0), TGT_FACE = new THREE.Vector3(0, 1.66, 0);
 camera.position.copy(CAM_FULL);
 const controls = new OrbitControls(camera, canvas);
 controls.target.copy(TGT_FULL); controls.enableDamping = true; controls.maxDistance = 8; controls.minDistance = .5;
 
 const key = new THREE.SpotLight(0xffffff, 60, 30, .5, .55, 1.6); key.position.set(1.6, 4.4, 2.6); scene.add(key);
 const rim = new THREE.DirectionalLight(0x88aaff, 1.4); rim.position.set(-2.5, 2, -2.5); scene.add(rim);
-scene.add(new THREE.AmbientLight(0xffffff, .25));
+scene.add(new THREE.AmbientLight(0xffffff, .55));
+const fill = new THREE.DirectionalLight(0xffffff, 1.2); fill.position.set(-1.5, 2.5, 3.5); scene.add(fill);
 const pool = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), new THREE.MeshStandardMaterial({color:0x14161a, roughness:.9}));
 pool.rotation.x = -Math.PI/2; scene.add(pool);
 
@@ -156,9 +157,9 @@ function loadModel(){
   $('loadmsg').textContent='Bringing him to the stage…'; setStatus('Loading'); lastProgress = performance.now();
   new GLTFLoader().load(MODEL_URL,
     g => {
-      model = g.scene; scene.add(model);
+      model = g.scene; model.position.y += 0.951; scene.add(model);
       model.traverse(o=>{
-        if (o.isMesh){ mesh = o; if (o.morphTargetDictionary) morph = o.morphTargetDictionary; }
+        if (o.isMesh){ mesh = o; o.frustumCulled = false; if (o.morphTargetDictionary) morph = o.morphTargetDictionary; }
         if (o.isBone) bones[o.name] = o;
       });
       $('loader').style.display='none'; $('speak').disabled=false; setStatus('Idle');
