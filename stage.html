@@ -93,7 +93,7 @@ let state='Idle', smileOn=false, faceCam=false, camGoal=null, tgtGoal=null;
 const clock = new THREE.Clock();
 
 function setStatus(s){ statusEl.textContent = s; }
-function setMorph(name, v){ const i = morph[name]; if (i !== undefined && mesh) mesh.morphTargetInfluences[i] = v; }
+function setMorph(name, v){ const i = morph[name]; if (i !== undefined && mesh && mesh.morphTargetInfluences) mesh.morphTargetInfluences[i] = v; }
 
 // ---- blink ----
 let nextBlink = 2 + Math.random()*3, blinkT = -1, doubleBlink = false;
@@ -159,7 +159,7 @@ function loadModel(){
     g => {
       model = g.scene; model.position.y += 0.951; scene.add(model);
       model.traverse(o=>{
-        if (o.isMesh){ mesh = o; o.frustumCulled = false; if (o.morphTargetDictionary) morph = o.morphTargetDictionary; }
+        if (o.isMesh){ o.frustumCulled = false; if (o.morphTargetDictionary){ mesh = o; morph = o.morphTargetDictionary; } }
         if (o.isBone) bones[o.name] = o;
       });
       $('loader').style.display='none'; $('speak').disabled=false; setStatus('Idle');
@@ -184,12 +184,11 @@ if (DEBUG){ diagEl = document.createElement('div'); diagEl.style.cssText='positi
 let frame = 0;
 function diagReport(){
   if (!diagEl) return;
-  const gl = renderer.getContext();
-  const px = new Uint8Array(4);
-  gl.readPixels(Math.floor(gl.drawingBufferWidth/2), Math.floor(gl.drawingBufferHeight/2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  let boxTxt = 'no model';
-  if (model){ const b = new THREE.Box3().setFromObject(model); const c = b.getCenter(new THREE.Vector3()); boxTxt = 'box center (' + c.x.toFixed(2) + ',' + c.y.toFixed(2) + ',' + c.z.toFixed(2) + ')'; }
-  diagEl.textContent = 'calls=' + renderer.info.render.calls + ' tris=' + renderer.info.render.triangles + '\ncenter px rgba(' + px[0] + ',' + px[1] + ',' + px[2] + ',' + px[3] + ')\ncam (' + camera.position.x.toFixed(2) + ',' + camera.position.y.toFixed(2) + ',' + camera.position.z.toFixed(2) + ')\n' + boxTxt;
+  let out = '';
+  try { out += 'calls=' + renderer.info.render.calls + ' tris=' + renderer.info.render.triangles; } catch(e){ out += 'info ERR ' + e.message; }
+  try { const gl = renderer.getContext(); const px = new Uint8Array(4); gl.readPixels(Math.floor(gl.drawingBufferWidth/2), Math.floor(gl.drawingBufferHeight/2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); out += '\ncenter px rgba(' + px[0] + ',' + px[1] + ',' + px[2] + ',' + px[3] + ')'; } catch(e){ out += '\npx ERR ' + e.message; }
+  out += '\nmodel: ' + (model ? 'in scene' : 'none') + ' mesh: ' + (mesh ? mesh.name || 'set' : 'unset');
+  diagEl.textContent = out;
 }
 
 // ---- animate ----
