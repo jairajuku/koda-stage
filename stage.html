@@ -176,6 +176,22 @@ function showError(msg){
 $('retry').addEventListener('click', loadModel);
 loadModel();
 
+
+// ---- diagnostics (?debug=1) ----
+const DEBUG = new URLSearchParams(location.search).has('debug');
+let diagEl = null;
+if (DEBUG){ diagEl = document.createElement('div'); diagEl.style.cssText='position:fixed;top:8px;left:8px;z-index:99;background:rgba(0,0,0,.75);color:#7f7;font:12px monospace;padding:8px;max-width:92vw;white-space:pre-wrap'; document.body.appendChild(diagEl); }
+let frame = 0;
+function diagReport(){
+  if (!diagEl) return;
+  const gl = renderer.getContext();
+  const px = new Uint8Array(4);
+  gl.readPixels(Math.floor(gl.drawingBufferWidth/2), Math.floor(gl.drawingBufferHeight/2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  let boxTxt = 'no model';
+  if (model){ const b = new THREE.Box3().setFromObject(model); const c = b.getCenter(new THREE.Vector3()); boxTxt = 'box center (' + c.x.toFixed(2) + ',' + c.y.toFixed(2) + ',' + c.z.toFixed(2) + ')'; }
+  diagEl.textContent = 'calls=' + renderer.info.render.calls + ' tris=' + renderer.info.render.triangles + '\ncenter px rgba(' + px[0] + ',' + px[1] + ',' + px[2] + ',' + px[3] + ')\ncam (' + camera.position.x.toFixed(2) + ',' + camera.position.y.toFixed(2) + ',' + camera.position.z.toFixed(2) + ')\n' + boxTxt;
+}
+
 // ---- animate ----
 let smileV = 0;
 function animate(){
@@ -201,7 +217,7 @@ function animate(){
     }
     if (camGoal){ camera.position.lerp(camGoal, Math.min(1, dt*3)); controls.target.lerp(tgtGoal, Math.min(1, dt*3)); if (camera.position.distanceTo(camGoal) < .01) camGoal = null; }
   }
-  controls.update(); renderer.render(scene, camera);
+  controls.update(); renderer.render(scene, camera); if (DEBUG && (frame++ % 30 === 0)) diagReport();
 }
 animate();
 </script>
