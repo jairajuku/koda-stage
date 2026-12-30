@@ -56,6 +56,7 @@
     <button id="smile">Smile</button>
     <button id="face">Face close-up</button>
     <button id="place">Place</button>
+    <button id="toon">Toon</button>
   </div>
   <div id="placepanel">
     <div class="hint">Pick a piece, then tap him where it goes. Drag to spin him; pinch or scroll to zoom.</div>
@@ -193,6 +194,61 @@ document.querySelectorAll('.st').forEach(b=>b.addEventListener('click', ()=>{
 $('smile').addEventListener('click', ()=>{ smileOn=!smileOn; $('smile').classList.toggle('on', smileOn); });
 $('face').addEventListener('click', ()=>{ faceCam=!faceCam; $('face').classList.toggle('on', faceCam); camGoal = faceCam?CAM_FACE:CAM_FULL; tgtGoal = faceCam?TGT_FACE:TGT_FULL; });
 
+// ---- toon shading toggle: flat bands + ink outline + fresnel rim ----
+let toonOn = false;
+const toonGradient = (()=>{ const c = new Uint8Array([90,150,205,255]); const t = new THREE.DataTexture(c, c.length, 1, THREE.RedFormat); t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+const toonPairs = []; // {src, hull} — hulls mirror morphs every frame
+const hullMat = new THREE.MeshBasicMaterial({color:0x060606, side:THREE.BackSide});
+hullMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += objectNormal * 0.004;'); };
+hullMat.customProgramCacheKey = () => 'koda-toon-hull';
+function makeToonMaterial(srcMat){
+  const m = new THREE.MeshToonMaterial({gradientMap: toonGradient});
+  if (srcMat.color) m.color.copy(srcMat.color);
+  if (srcMat.map) m.map = srcMat.map;
+  m.side = srcMat.side; m.transparent = !!srcMat.transparent; if (srcMat.opacity !== undefined) m.opacity = srcMat.opacity;
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uRimColor = {value: new THREE.Color(0xaac8ff)};
+    sh.uniforms.uRimStrength = {value: .55};
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor; uniform float uRimStrength;')
+      .replace('#include <opaque_fragment>', 'float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);\noutgoingLight += uRimColor * rimF * uRimStrength;\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => 'koda-toon-rim';
+  return m;
+}
+function ensureHull(src){
+  if (src.userData.toonHull) return src.userData.toonHull;
+  const hull = src.isSkinnedMesh ? new THREE.SkinnedMesh(src.geometry, hullMat) : new THREE.Mesh(src.geometry, hullMat);
+  if (src.isSkinnedMesh) hull.bind(src.skeleton, src.bindMatrix);
+  hull.name = (src.name || 'mesh') + '_toonHull';
+  hull.userData.isToonHull = true;
+  hull.frustumCulled = false;
+  hull.raycast = ()=>{}; // place-mode taps must hit the real mesh, never the hull
+  hull.position.copy(src.position); hull.quaternion.copy(src.quaternion); hull.scale.copy(src.scale);
+  hull.visible = false;
+  src.parent.add(hull);
+  src.userData.toonHull = hull;
+  toonPairs.push({src, hull});
+  return hull;
+}
+function applyToon(){
+  if (!model) return;
+  const meshes = [];
+  model.traverse(o=>{ if (o.isMesh && !o.userData.isToonHull) meshes.push(o); });
+  for (const m of meshes){
+    if (m.userData.origMat === undefined) m.userData.origMat = m.material;
+    if (toonOn){
+      if (m.userData.toonMat === undefined) m.userData.toonMat = Array.isArray(m.userData.origMat) ? m.userData.origMat.map(makeToonMaterial) : makeToonMaterial(m.userData.origMat);
+      m.material = m.userData.toonMat;
+      ensureHull(m).visible = true;
+    } else {
+      m.material = m.userData.origMat;
+      if (m.userData.toonHull) m.userData.toonHull.visible = false;
+    }
+  }
+}
+$('toon').addEventListener('click', ()=>{ toonOn = !toonOn; $('toon').classList.toggle('on', toonOn); applyToon(); });
+
 // ---- load ----
 let lastProgress = performance.now();
 function loadModel(){
@@ -206,6 +262,7 @@ function loadModel(){
         if (o.isBone) bones[o.name] = o;
       });
       $('loader').style.display='none'; $('speak').disabled=false; setStatus('Idle');
+      if (toonOn) applyToon();
       document.title = 'Koda Stage — loaded';
     },
     p => { lastProgress = performance.now(); if (p.total){ const pc = Math.min(100, Math.round(100*p.loaded/p.total)); barEl.style.width = pc+'%'; pctEl.textContent = pc+'% · '+(p.loaded/1048576).toFixed(1)+' MB'; } },
@@ -382,6 +439,7 @@ function animate(){
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
   if (model){
+    if (toonOn) for (const p of toonPairs){ const a = p.src.morphTargetInfluences, b = p.hull.morphTargetInfluences; if (a && b) for (let i=0;i<a.length;i++) b[i]=a[i]; }
     updateBlink(dt, t);
     smileV += ((smileOn?1:0) - smileV) * Math.min(1, dt*7); setMorph('mouthSmile', smileV);
     const head = bones['Head'], neck = bones['Neck'], spine = bones['Spine'];
